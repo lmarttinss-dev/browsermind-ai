@@ -25,6 +25,13 @@ describe('PDF report', () => {
     for (const title of ['Anúncios selecionados', 'Logística dos anúncios', 'Preço e posicionamento', 'Próximos passos', 'Com sinal de Ads']) expect(html).toContain(title)
     expect(html).not.toContain('https://example.com')
   })
+  it('accepts complete narrative text above brevity targets for HTML and PDF export', () => {
+    const summary = 'Compare os indicadores das ofertas. '.repeat(25).trim()
+    const description = 'Confira as diferenças observadas. '.repeat(10).trim()
+    const data = validatePdfReport({ ...analysis, ai: { sections: { ...sections, decision: { ...sections.decision, summary }, actions: sections.actions.map(action => ({ ...action, description })) } } })
+    expect(marketReportHtml(data)).toContain(summary)
+    expect(marketReportHtml(data)).toContain(description)
+  })
   it('rejects invalid reports and does not inject historical markup', async () => {
     expect(() => validatePdfReport({ ...analysis, total: 0 })).toThrow()
     expect(() => validatePdfReport({ ...analysis, sponsored: 201 })).toThrow()

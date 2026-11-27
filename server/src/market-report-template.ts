@@ -9,7 +9,7 @@ export type ReportSections = {
   actions: { period: string; title: string; description: string }[]
 }
 function shortText(value: unknown, max: number): value is string {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= max
+  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max
 }
 export class ReportFormatError extends Error {
   constructor(readonly issues: string[]) {
@@ -17,7 +17,10 @@ export class ReportFormatError extends Error {
   }
 }
 const normalizeLabel = (value: unknown) => typeof value === "string" ? value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() : ""
-export function parseReportSections(raw: string): ReportSections {
+// Brevity is a presentation target. A complete report may exceed it after a
+// correction attempt, but still has bounded fields and the same required structure.
+export function parseReportSections(raw: string, options: { enforceBrevity?: boolean } = {}): ReportSections {
+  const limit = (target: number) => options.enforceBrevity === false ? target * 4 : target
   let value: any
   const cleaned = raw.trim().replace(/^\uFEFF/, "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")
   try {
@@ -36,7 +39,7 @@ export function parseReportSections(raw: string): ReportSections {
     ["decision.title", value.decision?.title, 120], ["decision.summary", value.decision?.summary, 650],
     ["logistics", value.logistics, 350], ["pricing", value.pricing, 450],
   ] as const) {
-    if (!shortText(text, max)) issues.push(`${key} deve ser texto não vazio com até ${max} caracteres.`)
+    if (!shortText(text, limit(max))) issues.push(`${key} deve ser texto não vazio com até ${limit(max)} caracteres.`)
   }
   let actions = value.actions
   if (!Array.isArray(actions) || actions.length !== 4) issues.push("actions deve conter exatamente quatro recomendações, na ordem do template.")
@@ -50,7 +53,7 @@ export function parseReportSections(raw: string): ReportSections {
     }
     actions.forEach((action: any, index: number) => {
       if (action?.period !== undefined && normalizeLabel(action.period) !== normalizeLabel(REPORT_PERIODS[index])) issues.push(`actions[${index}].period deve ser ${REPORT_PERIODS[index]}.`)
-      if (!shortText(action?.description, 250)) issues.push(`actions[${index}].description deve ser texto não vazio com até 250 caracteres.`)
+      if (!shortText(action?.description, limit(250))) issues.push(`actions[${index}].description deve ser texto não vazio com até ${limit(250)} caracteres.`)
     })
   }
   if (issues.length) throw new ReportFormatError(issues)

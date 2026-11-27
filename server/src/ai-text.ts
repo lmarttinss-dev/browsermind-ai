@@ -31,9 +31,9 @@ export async function generateText(model: string, userMessage: string, options: 
 
       const r = await axios.post(
         `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${key}`,
-        { contents: [{ parts }], generationConfig: { temperature: options.temperature ?? 0.7, maxOutputTokens: options.marketAnalysis ? 65536 : 16384 } }
+        { contents: [{ parts }], generationConfig: { temperature: options.temperature ?? 0.7, maxOutputTokens: options.marketAnalysis ? 65536 : 16384, ...(options.jsonOutput ? { responseMimeType: "application/json" } : {}) } }
       );
-      aiResponse = r.data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      aiResponse = (r.data.candidates?.[0]?.content?.parts || []).filter((part: { thought?: boolean; text?: string }) => !part.thought && typeof part.text === "string").map((part: { text: string }) => part.text).join("");
       if (options.marketAnalysis && r.data.candidates?.[0]?.finishReason === "MAX_TOKENS") {
         console.log("⚠️ Gemini: relatório pode ter sido truncado (finishReason=MAX_TOKENS)")
       }
@@ -49,6 +49,7 @@ export async function generateText(model: string, userMessage: string, options: 
 
       const r = await axios.post("https://api.openai.com/v1/chat/completions", {
         model: "gpt-4.1",
+        ...(options.jsonOutput ? { response_format: { type: "json_object" } } : {}),
         messages: [
           { role: "system", content: options.system },
           { role: "user", content: msgContent },

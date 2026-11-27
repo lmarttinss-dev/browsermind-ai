@@ -17,7 +17,7 @@ Faixas de preços não comprovam concentração de vendas. Margem líquida exige
 Se houver apenas uma oferta, não conclua sobre todo o mercado ou concorrência. Declare insuficiência de amostra.
 Use números observados para sustentar o diagnóstico, sem listar todos os anúncios ou URLs. Diferencie observação e hipótese.
 Use EXATAMENTE este template JSON, sem campos extras:
-{"decision":{"status":"Entrar com plano","title":"Conclusão em uma frase","summary":"Um parágrafo com as principais diferenças entre os anúncios e a cobertura dos dados."},"logistics":"Uma ou duas frases sobre a desvantagem ou vantagem logística.","pricing":"Uma ou duas frases práticas sobre posicionamento de preço, sem inventar margem.","actions":[{"period":"Semana 1","title":"Ajustar logística","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."},{"period":"Semana 2","title":"Definir preço de entrada","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."},{"period":"30 dias","title":"Validar desempenho","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."},{"period":"60 dias","title":"Consolidar reputação","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."}]}
+{"decision":{"status":"Entrar com plano","title":"Conclusão em uma frase","summary":"Um parágrafo com as principais diferenças entre os anúncios e a cobertura dos dados."},"logistics":"Uma ou duas frases sobre a desvantagem ou vantagem logística.","pricing":"Uma ou duas frases práticas sobre posicionamento de preço, sem inventar margem.","actions":[{"period":"Semana 1","title":"Comparar logística","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."},{"period":"Semana 2","title":"Avaliar posicionamento de preço","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."},{"period":"30 dias","title":"Investigar diferenças de desempenho","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."},{"period":"60 dias","title":"Validar oportunidades","description":"Uma recomendação baseada nas diferenças observadas entre os anúncios."}]}
 Status permitido: Favorável, Entrar com plano ou Dados insuficientes. Não use Favorável quando dados essenciais faltarem.
 LIMITES EM CARACTERES: title da decisão 120, summary 650, logistics 350, pricing 450, título de ação 90, descrição de ação 250.
 As quatro etapas são fixas: comparar logística, avaliar posicionamento de preço, investigar diferenças de desempenho e validar oportunidades. Não presuma que um dos anúncios pertence ao usuário. Não use o perfil da conta como critério de comparação. Preencha recomendações distintas e específicas para cada etapa.
@@ -35,16 +35,21 @@ export async function generateMarketNarrative(model: string, analysis: Selection
     avantpro: row.metrics.slice(0, perOffer), metricsTruncated: row.metrics.length > perOffer }))
   const evidence = { indicators, selectedOffers: offers }
   let feedback: string[] = []
+  let previousResponse = ""
   for (let attempt = 0; attempt < 2; attempt++) {
-    const prompt = JSON.stringify(attempt ? { ...evidence, formatCorrection: { instruction: "Gere novamente a análise com as mesmas evidências, corrigindo os problemas de formato abaixo. Não invente dados nem corte frases para caber nos limites.", issues: feedback } } : evidence)
+    const prompt = JSON.stringify(attempt ? { ...evidence, formatCorrection: { instruction: "Corrija o relatório anterior conforme os problemas abaixo. Preserve as evidências e o sentido da análise. Reescreva frases longas de forma concisa para respeitar os limites; não trunque frases. Retorne apenas o objeto JSON completo do template.", issues: feedback, previousResponse } } : evidence)
     const text = await generate(model, prompt, SYSTEM)
     if (!text.trim()) throw new Error("O modelo retornou uma análise vazia. Tente novamente.")
     try {
-      const sections = parseReportSections(text)
+      const sections = parseReportSections(text, { enforceBrevity: attempt === 0 })
       return { model, generatedAt: new Date().toISOString(), sections, text: formatMarketReport(analysis, sections) }
     } catch (error) {
-      if (!(error instanceof ReportFormatError) || attempt === 1) throw error
+      if (!(error instanceof ReportFormatError)) throw error
+      // Log only controlled validation issues, never offers, model text or keys.
+      console.warn("Comparativo: resposta inválida", { model, attempt: attempt + 1, issues: error.issues })
+      if (attempt === 1) throw error
       feedback = error.issues
+      previousResponse = text.slice(0, 20000)
     }
   }
   throw new Error("O modelo retornou um relatório fora do formato esperado. Tente novamente.")

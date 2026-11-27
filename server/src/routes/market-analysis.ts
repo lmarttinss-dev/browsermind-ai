@@ -1,5 +1,6 @@
 import { validatePdfReport, createMarketReportPdf, marketReportHtml } from "../market-report-pdf.js"
 import type { SavedListingRepository } from "../models/saved-market-listing.js"
+import { ReportFormatError } from "../market-report-template.js"
 import { MARKET_MODELS, type SelectionAnalysis } from "../market-analysis-ai.js"
 import { randomUUID } from "node:crypto"
 import { Router } from "express"
@@ -139,7 +140,9 @@ export function createMarketAnalysisRouter(capture: Capture, narrate?: (model: s
       res.json({ success: true, analysis: { ...analysis, ai, report: ai.sections ? ai.text : `${analysis.report}\n\n## Análise pelo modelo (${ai.model})\n\n${ai.text}` } })
     } catch (error) {
       // Provider errors may contain request headers/credentials: never return their payload.
-      const message = error instanceof Error && /^(Chave .* não configurada|Resposta vazia|O modelo retornou)/.test(error.message)
+      const message = error instanceof ReportFormatError
+        ? `${error.message} Detalhes: ${error.issues.join(" ")}`
+        : error instanceof Error && /^(Chave .* não configurada|Resposta vazia|O modelo retornou)/.test(error.message)
         ? error.message : "Não foi possível obter a análise do modelo. Confira a configuração e tente novamente."
       res.status(502).json({ error: message })
     }

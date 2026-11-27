@@ -1,4 +1,4 @@
-import { parseReportSections, formatMarketReport } from "../market-report-template.js"
+import { parseReportSections, formatMarketReport, ReportFormatError } from "../market-report-template.js"
 import { describe, it, expect, vi } from "vitest"
 import express from "express"
 import request from "supertest"
@@ -60,11 +60,24 @@ describe("model interpretation of selected offers", () => {
     expect(generate).toHaveBeenCalledTimes(2)
     const original = JSON.parse(generate.mock.calls[0][1])
     const retry = JSON.parse(generate.mock.calls[1][1])
+    expect(retry.formatCorrection.previousResponse).toBe(JSON.stringify({ ...sections, pricing: "a".repeat(451) }))
     expect(retry.indicators).toEqual(original.indicators)
     expect(retry.selectedOffers).toEqual(original.selectedOffers)
     expect(retry.formatCorrection.issues).toContain("pricing deve ser texto não vazio com até 450 caracteres.")
     expect(result.sections.pricing).toBe(sections.pricing)
     expect(result.text).toContain("42")
+  })
+  it("preserves complete DeepSeek-style text above presentation targets after correction", async () => {
+    const longer = { ...sections, decision: { ...sections.decision, summary: "Análise completa. ".repeat(42) }, actions: sections.actions.map(action => ({ ...action, description: "Confira os indicadores. ".repeat(12) })) }
+    const generate = vi.fn(async () => JSON.stringify(longer))
+    const result = await generateMarketNarrative("deepseek-pro", analyzeSelection(snapshot, ["listing-0"], emptyProfile()), generate)
+    expect(generate).toHaveBeenCalledTimes(2)
+    expect(result.sections.decision.summary).toBe(longer.decision.summary.trim())
+    expect(result.sections.actions[0].description).toBe(longer.actions[0].description.trim())
+    expect(() => parseReportSections(JSON.stringify(result.sections), { enforceBrevity: false })).not.toThrow()
+    expect(() => parseReportSections(JSON.stringify({ ...longer, pricing: "a".repeat(1801) }), { enforceBrevity: false })).toThrow()
+    expect(() => parseReportSections(JSON.stringify({ ...longer, actions: longer.actions.slice(1) }), { enforceBrevity: false })).toThrow()
+    expect(() => parseReportSections(JSON.stringify({ ...longer, logistics: null }), { enforceBrevity: false })).toThrow()
   })
   it("bounds retries and does not retry provider errors", async () => {
     const analysis = analyzeSelection(snapshot, ["listing-0"], emptyProfile())
@@ -120,6 +133,9 @@ describe("model interpretation of selected offers", () => {
     await request(app).post("/market/analyze").send({ ...body, selectedIds: ["foreign"] }).expect(400)
     await request(app).post("/market/analyze").send({ ...body, model: "bad" }).expect(400)
     expect(narrate).toHaveBeenCalledTimes(1)
+    narrate.mockRejectedValueOnce(new ReportFormatError(["pricing deve ser texto não vazio com até 1800 caracteres."]))
+    const formatFailure = await request(app).post("/market/analyze").send(body).expect(502)
+    expect(formatFailure.body.error).toContain("pricing deve ser texto não vazio")
     narrate.mockRejectedValueOnce(new Error("private-request-credential"))
     const failed = await request(app).post("/market/analyze").send(body).expect(502)
     expect(JSON.stringify(failed.body)).not.toContain("private-request-credential")
@@ -130,6 +146,21 @@ describe("model interpretation of selected offers", () => {
       choices: [{ message: { content: "Resposta" }, finish_reason: "stop" }], content: [{ text: "Resposta" }],
     } })
     expect(await generateText(model, "Dados selecionados", { keys: { openai: "test", gemini: "test", anthropic: "test", deepseek: "test" }, system: "Analista" })).toBe("Resposta")
+  })
+  it.each(["gpt-4.1", "gemini-flash-2.5"])("requests JSON output from %s", async model => {
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: {
+      choices: [{ message: { content: JSON.stringify(sections) } }],
+      candidates: [{ content: { parts: [{ thought: true, text: "Internal thought" }, { text: JSON.stringify(sections).slice(0, 50) }, { text: JSON.stringify(sections).slice(50) }] } }],
+    } })
+    const result = await generateText(model, "JSON evidence", { keys: { openai: "test", gemini: "test" }, system: "Return JSON", jsonOutput: true })
+    expect(JSON.parse(result)).toEqual(sections)
+    const body = vi.mocked(axios.post).mock.calls.at(-1)![1]
+    if (model === "gpt-4.1") expect(body).toHaveProperty("response_format.type", "json_object")
+    else expect(body).toHaveProperty("generationConfig.responseMimeType", "application/json")
+  })
+  it("validates text limits after trimming presentation whitespace", () => {
+    const parsed = parseReportSections(JSON.stringify({ ...sections, pricing: "  " + "a".repeat(450) + "\n" }))
+    expect(parsed.pricing).toBe("a".repeat(450))
   })
   it("reuses configured keys in provider dispatch and reports missing keys", async () => {
     await expect(generateText("gpt-4.1", "data", { keys: {}, system: "system" })).rejects.toThrow("Chave OpenAI")

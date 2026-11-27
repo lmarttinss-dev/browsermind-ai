@@ -50,7 +50,7 @@ export function validatePdfReport(value: unknown): PdfReport {
     || !Array.isArray(data.actions) || data.actions.length > 4 || !data.actions.every(row => row && text(row.period, 40) && text(row.title, 200) && text(row.description, 1200))
     || data.ai?.text !== undefined && !text(data.ai.text, 80000)
     || data.ai?.model !== undefined && !text(data.ai.model, 100)) throw new Error("Relatório inválido para exportar em PDF.")
-  if (data.ai?.sections) return { ...data, ai: { ...data.ai, sections: parseReportSections(JSON.stringify(data.ai.sections)) } }
+  if (data.ai?.sections) return { ...data, ai: { ...data.ai, sections: parseReportSections(JSON.stringify(data.ai.sections), { enforceBrevity: false }) } }
   return data
 }
 
