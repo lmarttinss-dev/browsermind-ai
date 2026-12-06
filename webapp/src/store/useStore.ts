@@ -1,6 +1,16 @@
 import { create } from "zustand";
 import { api, type BrowserAction, type ModelId, type ActionResult, type StructuredMarketDocument } from "@/lib/api";
 
+const browserProfileStorageKey = "browsermind.browserProfile";
+
+function loadBrowserProfile(): string {
+  try {
+    return globalThis.localStorage.getItem(browserProfileStorageKey) ?? "~/.browsermind-profile";
+  } catch {
+    return "~/.browsermind-profile";
+  }
+}
+
 export interface ActionLog {
   id: string;
   timestamp: number;
@@ -19,6 +29,8 @@ export interface HistoryEntry {
   response: string;
   marketDocument?: StructuredMarketDocument;
   marketHtml?: string;
+  marketTargetProductId?: string;
+  marketSavedProductId?: string;
 }
 
 interface AppState {
@@ -30,6 +42,7 @@ interface AppState {
   marketDocument: StructuredMarketDocument | null;
   marketHtml: string;
   marketSavedProductId: string | null;
+  marketTargetProductId: string | null;
   isLoading: boolean;
   error: string | null;
   showSettings: boolean;
@@ -92,6 +105,7 @@ export const useStore = create<AppState>((set, get) => ({
   marketDocument: null,
   marketHtml: "",
   marketSavedProductId: null,
+  marketTargetProductId: null,
   isLoading: false,
   error: null,
   showSettings: false,
@@ -103,7 +117,7 @@ export const useStore = create<AppState>((set, get) => ({
   screenshot: null,
   autoRefreshScreenshot: true,
   extensionPaths: ["/mnt/c/Users/Leandro Martins/AppData/Local/Google/Chrome/User Data/Default/Extensions/jdefnfmbnchmnjkcknaadaddgjbgephh/7.2.1_0"],
-  userDataDir: "~/.browsermind-profile",
+  userDataDir: loadBrowserProfile(),
   initialConfigLoaded: false,
 
   history: [],
@@ -122,7 +136,14 @@ export const useStore = create<AppState>((set, get) => ({
   setShowSettings: (showSettings) => set({ showSettings }),
   setAutoRefreshScreenshot: (autoRefreshScreenshot) => set({ autoRefreshScreenshot }),
   setExtensionPaths: (extensionPaths) => set({ extensionPaths }),
-  setUserDataDir: (userDataDir) => set({ userDataDir }),
+  setUserDataDir: (userDataDir) => {
+    set({ userDataDir });
+    try {
+      globalThis.localStorage.setItem(browserProfileStorageKey, userDataDir);
+    } catch {
+      // The selected profile still applies for this page session.
+    }
+  },
 
   checkStatus: async () => {
     try {
@@ -201,7 +222,7 @@ export const useStore = create<AppState>((set, get) => ({
       return;
     }
 
-    set({ isLoading: true, error: null, response: "", marketDocument: null, marketHtml: "", marketSavedProductId: null, pendingActions: [] });
+    set({ isLoading: true, error: null, response: "", marketDocument: null, marketHtml: "", marketSavedProductId: null, marketTargetProductId: null, pendingActions: [] });
 
     try {
       const res = await api.analyze({ prompt, model: selectedModel, templateId, productId, pageContent: (templateId === "importacao-simplificada") ? qnaContent : undefined, qnaContent: qnaContent || undefined });
@@ -215,11 +236,14 @@ export const useStore = create<AppState>((set, get) => ({
           url: get().browserUrl || "",
           response: res.response,
           marketDocument: res.marketDocument, marketHtml: res.marketHtml,
+          marketTargetProductId: res.marketDocument ? productId : undefined,
+          marketSavedProductId: res.savedProductId || undefined,
         };
 
         set((s) => ({
           response: res.response,
           marketDocument: res.marketDocument || null, marketHtml: res.marketHtml || "",
+          marketTargetProductId: entry.marketTargetProductId || null,
           marketSavedProductId: res.savedProductId || null, error: res.marketSaveError || null,
           pendingActions: res.actions || [],
           history: [entry, ...s.history].slice(0, 50),
@@ -298,7 +322,7 @@ export const useStore = create<AppState>((set, get) => ({
   clearActionLogs: () => set({ actionLogs: [] }),
 
   restoreEntry: (entry) => {
-    set({ prompt: entry.prompt, response: entry.response, selectedModel: entry.model, marketDocument: entry.marketDocument || null, marketHtml: entry.marketHtml || "", marketSavedProductId: null });
+    set({ prompt: entry.prompt, response: entry.response, selectedModel: entry.model, marketDocument: entry.marketDocument || null, marketHtml: entry.marketHtml || "", marketSavedProductId: entry.marketSavedProductId || null, marketTargetProductId: entry.marketTargetProductId || null, error: null });
   },
 
   setAvantproEmail: (avantproEmail) => set({ avantproEmail }),

@@ -39,7 +39,7 @@ export const ProductDetailPage = () => {
   const [product, setProduct] = useState<PipelineProduct | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<Tab>(() => searchParams.get("tab") === "comparar" ? "comparar" : "produto")
+  const [activeTab, setActiveTab] = useState<Tab>(() => searchParams.get("tab") === "mercado" ? "mercado" : searchParams.get("tab") === "comparar" ? "comparar" : "produto")
   const [showSupplierSelector, setShowSupplierSelector] = useState(false)
   const [showCopyModal, setShowCopyModal] = useState(false)
   const [copyProducts, setCopyProducts] = useState<PipelineProduct[]>([])
@@ -375,6 +375,9 @@ export const ProductDetailPage = () => {
 
         {activeTab === "mercado" && (
           <div className="p-5">
+            <Link to={"/browser?marketProductId=" + encodeURIComponent(product._id)} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 mb-4 text-sm text-white">
+              <TrendingUp className="w-4 h-4" /> Analisar demanda deste produto
+            </Link>
             {product.marketReport ? (
               <>
                 <HtmlMarketReport productId={product._id} src={'/api/pipeline/' + product._id + '/market-report/html?v=' + encodeURIComponent(product.updatedAt)} />

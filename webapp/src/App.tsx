@@ -20,6 +20,7 @@ import ImportCalculatorPage from "@/pages/ImportCalculatorPage";
 
 function MainView() {
   const [searchParams] = useSearchParams();
+  const marketProductId = searchParams.get("marketProductId") || undefined;
   const comparisonProductId = searchParams.get("comparisonProductId") || undefined;
   return (
     <div className="browser-studio">
@@ -37,7 +38,7 @@ function MainView() {
         </div>
 
         {/* Right: Chat panel */}
-        <ChatPanel />
+        <ChatPanel key={marketProductId ?? "browser"} marketProductId={marketProductId} />
       </div>
 
 

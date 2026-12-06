@@ -24,7 +24,7 @@ export type CompetitorListing = {
 
 /** Runs in the page: keep self-contained so Playwright can serialize it. */
 export function extractCompetitorListings(): CompetitorListing[] {
-  const roots = document.querySelectorAll(".ui-search-layout__item")
+  const roots = document.querySelectorAll(".ui-search-layout__item, .ui-search-segment__result")
   const cards = Array.from(roots.length ? roots : document.querySelectorAll(".poly-card, .ui-search-result"))
   const listings = new Map<string, CompetitorListing>()
 
@@ -79,6 +79,16 @@ export function extractCompetitorListings(): CompetitorListing[] {
         if (!avantproFields.some(previous => previous.label === field.label && previous.value === field.value && previous.status === field.status)) avantproFields.push(field)
         if (label === "Frete" && !loading && text && (!freightText || /R\$/.test(text))) freightText = text
 
+      })
+      root.querySelectorAll(".avantpro-product-info-revenue").forEach(row => {
+        const label = row.querySelector(".avantpro-product-info-revenue-label span")?.textContent?.trim()
+        const value = row.querySelector(".avantpro-product-info-revenue-value")
+        const text = value?.textContent?.trim()
+        if (!label || !text || value?.querySelector(".skeleton, [aria-busy=true], [role=status]")) return
+        const unavailable = /^(?:—|-|não informado|não disponível|indisponível)$/i.test(text)
+        if (!avantproFields.some(field => field.label === label)) {
+          avantproFields.push({ label, value: unavailable ? null : text, status: unavailable ? "unavailable" : "ready" })
+        }
       })
       root.querySelectorAll('[class*=avantpro][aria-label], [class*=avantpro] [aria-label]').forEach(element => {
         const label = element.getAttribute("aria-label")?.trim()

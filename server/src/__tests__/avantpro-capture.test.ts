@@ -67,11 +67,28 @@ describe('captura AvantPro obrigatória antes da geração',()=>{
   expect(result.listings[0].avantproShipping?.amount).toBe(6.85)
   expect(result.avantproCapture.cardsWithData).toBe(1);await page.close()
  },15000)
+ it('aceita um modulo de faturamento preenchido sem linhas padrao',async()=>{
+  await open(fixture(false))
+  await page.locator('.avantpro-product-container').evaluate(element=>{
+    element.outerHTML='<div class="avantpro-product-info-container">Faturamento do produto R$ 1.000,00</div>'
+  })
+  const result=await captureCompleteAvantproPage(page,async()=>({listings:await page.evaluate(extractCompetitorListings)}),{timeout:1800,stableFor:60,pollInterval:20})
+  expect(result.avantproCapture).toMatchObject({rawCards:1,cardsWithData:1,fields:0})
+  expect(result.listings[0].metrics).toContain('R$ 1.000,00')
+  await page.close()
+ })
  it('reconhece o contador ProdutoPro que usa um seletor próprio',async()=>{
   await open(fixture(false)+'<button class="avantpro-filter-card"><span class="avantpro-filter-card-label">ProdutoPro</span><span class="avantpro-produto-pro-badge-count">0</span></button>')
   const result=await captureCompleteAvantproPage(page,async()=>({ok:true}),{timeout:1800,stableFor:60,pollInterval:20})
   expect(result.avantproCapture.categoryFields).toBe(2)
   expect(result.avantproCapture.status).toBe('complete');await page.close()
+ })
+ it('captura faturamento no formato de segmento da extensao instalada',async()=>{
+  await open(fixture(false)+'<div class="ui-search-segment__result"><a class="poly-component__title" href="/MLB-1002-produto">Outro produto</a><div class="product-info-slot"><div class="avantpro-product-info-revenue"><div class="avantpro-product-info-revenue-label"><span>Faturamento do produto</span></div><span class="avantpro-product-info-revenue-value">R$ 2.000,00</span></div></div></div>')
+  const result=await captureCompleteAvantproPage(page,async()=>({listings:await page.evaluate(extractCompetitorListings)}),{timeout:3000,stableFor:60,pollInterval:20})
+  expect(result.avantproCapture).toMatchObject({status:'complete',rawCards:2,cardsWithData:2})
+  expect(result.listings.find(listing=>listing.itemId==='MLB1002')?.avantproFields).toContainEqual({label:'Faturamento do produto',value:'R$ 2.000,00',status:'ready'})
+  await page.close()
  })
  it('rejeita páginas de conta antes de ler qualquer DOM',async()=>{
   const fake={url:()=> 'https://www.mercadolivre.com.br/vendas'} as Page

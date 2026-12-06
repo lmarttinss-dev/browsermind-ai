@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { HtmlMarketReport } from "./HtmlMarketReport";
 import { useState, useEffect, useMemo, useRef } from "react"
 import { useStore } from "@/store/useStore";
@@ -23,27 +24,34 @@ function normalizeMarketReportHeader(report: string): string {
   )
 }
 
-export function ChatPanel() {
+export function ChatPanel({ marketProductId }: { marketProductId?: string }) {
   const {
     prompt, setPrompt,
     qnaContent, setQnaContent,
     selectedModel, setSelectedModel,
-    response, marketDocument, marketHtml, marketSavedProductId, isLoading, error,
+    response, marketDocument, marketHtml, marketSavedProductId, marketTargetProductId, isLoading, error,
     pendingActions, analyzePage, executeActions,
     history, restoreEntry, clearHistory,
     setShowSettings,
     browserTitle,
   } = useStore();
 
-  const [activeTemplate, setActiveTemplate] = useState("")
+  const [activeTemplate, setActiveTemplate] = useState(marketProductId ? MARKET_TEMPLATE_ID : "")
   const [pipelineProducts, setPipelineProducts] = useState<PipelineProduct[]>([])
-  const [selectedProductId, setSelectedProductId] = useState("")
+  const [manualProductId, setSelectedProductId] = useState("")
+  const selectedProductId = marketProductId || manualProductId
   const [isSavingReport, setIsSavingReport] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null)
   const [showQnaInput, setShowQnaInput] = useState(false)
   const [productDropdownOpen, setProductDropdownOpen] = useState(false)
   const [productSearch, setProductSearch] = useState("")
   const dropdownRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!marketProductId) return
+    const template = PROMPT_TEMPLATES.find(template => template.id === MARKET_TEMPLATE_ID)
+    if (template) setPrompt(template.content)
+  }, [marketProductId, setPrompt])
 
   // Carrega produtos da esteira quando o template de mercado é selecionado
   useEffect(() => {
@@ -64,11 +72,15 @@ export function ChatPanel() {
   }, [marketSavedProductId, pipelineProducts])
 
   const retrySaveReport = async () => {
-    if (!selectedProductId || !response) return
+    const productId = marketTargetProductId || selectedProductId
+    if (!productId || !response || !marketDocument) return
     setIsSavingReport(true)
     try {
-      await api.updateMarketReport(selectedProductId, normalizeMarketReportHeader(response), marketDocument || undefined)
-      useStore.setState({ marketSavedProductId: selectedProductId, error: null })
+      await api.updateMarketReport(productId, normalizeMarketReportHeader(response), marketDocument)
+      useStore.setState(state => ({
+        history: state.history.map(entry => entry.marketDocument === marketDocument ? { ...entry, marketSavedProductId: productId } : entry),
+        ...(state.marketDocument === marketDocument ? { marketSavedProductId: productId, error: null } : {}),
+      }))
     } catch (err) {
       useStore.setState({ error: err instanceof Error ? err.message : "Não foi possível salvar o relatório." })
     } finally { setIsSavingReport(false) }
@@ -115,7 +127,7 @@ export function ChatPanel() {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+    if (!isLoading && !isSavingReport && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       setSaveSuccess(null)
       analyzePage(activeTemplate || undefined, selectedProductId || undefined);
@@ -198,7 +210,7 @@ export function ChatPanel() {
         {/* Template selector */}
         <div className="relative">
           <select
-            aria-label="Modelo de análise" value={activeTemplate}
+            disabled={Boolean(marketProductId)} aria-label="Modelo de análise" value={activeTemplate}
             onChange={(e) => applyTemplate(e.target.value)}
             className="w-full appearance-none bg-gray-900 border border-gray-700 rounded-lg px-3 py-2 pr-8 text-sm text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 cursor-pointer"
           >
@@ -211,7 +223,12 @@ export function ChatPanel() {
         </div>
 
         {/* Product selector for market analysis template */}
-        {activeTemplate === MARKET_TEMPLATE_ID && (
+        {marketProductId && (
+          <Link className="block text-sm text-indigo-300 underline" to={"/pipeline/" + encodeURIComponent(marketProductId) + "?tab=mercado"}>
+            {selectedProduct?.title || "Produto da esteira"}
+          </Link>
+        )}
+        {activeTemplate === MARKET_TEMPLATE_ID && !marketProductId && (
           <div className="relative" ref={dropdownRef}>
             {/* Trigger */}
             <button
@@ -364,7 +381,7 @@ export function ChatPanel() {
         <div className="flex gap-2">
           <button
             onClick={() => { setSaveSuccess(null); analyzePage(activeTemplate || undefined, selectedProductId || undefined) }}
-            disabled={isLoading || !prompt.trim()}
+            disabled={isLoading || isSavingReport || !prompt.trim()}
             className="flex-1 flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-medium py-2 px-4 rounded-lg transition-colors"
           >
             {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -389,10 +406,10 @@ export function ChatPanel() {
             Salvando relatório no produto...
           </div>
         )}
-        {saveSuccess && (
+        {saveSuccess && marketSavedProductId && (
           <div className="flex items-center gap-2 px-3 py-2 bg-emerald-950/50 border border-emerald-800 rounded-lg text-xs text-emerald-400">
             <Check className="w-3 h-3" />
-            {saveSuccess}
+            {marketSavedProductId && <Link className="underline" to={"/pipeline/" + encodeURIComponent(marketSavedProductId) + "?tab=mercado"}>{saveSuccess}</Link>}
           </div>
         )}
       </div>
@@ -412,9 +429,10 @@ export function ChatPanel() {
           </div>
         )}
 
-        {response && activeTemplate === MARKET_TEMPLATE_ID && selectedProductId && !marketSavedProductId && !isLoading && (
+        {response && marketDocument && activeTemplate === MARKET_TEMPLATE_ID && (marketTargetProductId || selectedProductId) && !marketSavedProductId && !isLoading
+          && (!marketProductId || marketTargetProductId === marketProductId) && (
           <button type="button" onClick={retrySaveReport} disabled={isSavingReport} className="mx-3 mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-sm text-white disabled:opacity-50">
-            {isSavingReport ? "Salvando..." : "Salvar análise no produto selecionado"}
+            {isSavingReport ? "Salvando..." : "Salvar análise na esteira"}
           </button>
         )}
 

@@ -2,14 +2,16 @@ import type { Page } from 'playwright'
 /** Self-contained: executes only on a public Mercado Livre listing. */
 export function readAvantproCaptureState() {
   const roots: (Document | ShadowRoot)[] = [document]
-  const rows = document.querySelectorAll('.ui-search-layout__item')
+  const rows = document.querySelectorAll('.ui-search-layout__item, .ui-search-segment__result')
   const cards = Array.from(rows.length ? rows : document.querySelectorAll('.poly-card, .ui-search-result')).filter(card => card.querySelector('.poly-component__title, .ui-search-item__title, a[href*="/MLB"], a[href*="/p/MLB"], a[href*="/up/MLB"]'))
   let cardsWithData = 0, pendingFields = 0, fields = 0, categoryFields = 0
   const signature: string[] = []
   const unavailableCards: number[] = []
+  const missingCards: number[] = []
   for (let i=0; i<cards.length; i++) {
     const cardRoots: (Element | ShadowRoot)[] = [cards[i]]
     let count = 0
+    let hasModuleMetrics = false
     let explicitUnavailable = false
     while (cardRoots.length) {
       const root = cardRoots.pop()!
@@ -24,12 +26,19 @@ export function readAvantproCaptureState() {
         fields++; count++; signature.push(i+'|'+name+'|'+text)
       })
       root.querySelectorAll('.avantpro-product-container, .avantpro-product-info-container, [data-avantpro]').forEach(element => {
-        signature.push('block|'+i+'|'+((element as HTMLElement).innerText || element.textContent || '').trim())
+        const text = ((element as HTMLElement).innerText || element.textContent || '').trim()
+        signature.push('block|'+i+'|'+text)
+        if (element.matches('.avantpro-product-info-container') && /R\$\s*\d/.test(text)) hasModuleMetrics = true
+      })
+      root.querySelectorAll('.avantpro-product-info-revenue-value').forEach(value => {
+        const text = (value.textContent || '').trim()
+        if (!text || value.querySelector('.skeleton, [aria-busy=true], [role=status]')) pendingFields++
+        fields++; count++; signature.push('revenue|'+i+'|'+text)
       })
       root.querySelectorAll('[class*=avantpro][aria-label], [class*=avantpro] [aria-label]').forEach(element => {
         signature.push('badge|'+i+'|'+element.getAttribute('aria-label'))
       })
-      root.querySelectorAll('.avantpro-product-container [role=status], .avantpro-product-container .animate-spin').forEach(element => {
+      root.querySelectorAll(':is(.avantpro-product-container, .avantpro-product-info-container, [data-avantpro]) :is([role=status], [aria-busy=true], .animate-spin), .avantpro-product-info-container:is([role=status], [aria-busy=true])').forEach(element => {
         if(!element.closest('.avantpro-product-info-row'))pendingFields++
       })
       root.querySelectorAll('.avantpro-panel-content__unavailable, .avantpro-product-info-error, [data-avantpro-status=unavailable]').forEach(element => {
@@ -37,8 +46,9 @@ export function readAvantproCaptureState() {
       })
       root.querySelectorAll('*').forEach(element => { if(element.shadowRoot)cardRoots.push(element.shadowRoot) })
     }
-    if (count) cardsWithData++
+    if (count || hasModuleMetrics) cardsWithData++
     else if (explicitUnavailable) unavailableCards.push(i+1)
+    else missingCards.push(i+1)
   }
   while (roots.length) {
     const root=roots.pop()!
@@ -51,7 +61,7 @@ export function readAvantproCaptureState() {
     })
     root.querySelectorAll('*').forEach(element=>{if(element.shadowRoot)roots.push(element.shadowRoot)})
   }
-  return { cards:cards.length,cardsWithData,unavailableCards,fields,categoryFields,pendingFields,signature:signature.join('\n') }
+  return { cards:cards.length,cardsWithData,unavailableCards,missingCards,fields,categoryFields,pendingFields,signature:[cards.length,cardsWithData,unavailableCards.join(','),...signature].join('\n') }
 }
 export type AvantproCaptureMetadata = { status:'complete'; capturedAt:string; rawCards:number; cardsWithData:number; explicitUnavailableCards:number[]; fields:number; categoryFields:number }
 export async function captureCompleteAvantproPage<T extends object>(page:Page, extract:()=>Promise<T>, options:{timeout?:number;stableFor?:number;pollInterval?:number}={}):Promise<T & { avantproCapture:AvantproCaptureMetadata }> {
@@ -64,7 +74,7 @@ export async function captureCompleteAvantproPage<T extends object>(page:Page, e
   const scroll=await page.evaluate(()=>({x:window.scrollX,y:window.scrollY}))
   let last:ReturnType<typeof readAvantproCaptureState>|null=null
   try {
-    const preferred=page.locator('.ui-search-layout__item')
+    const preferred=page.locator('.ui-search-layout__item, .ui-search-segment__result')
     const cards=await preferred.count()?preferred:page.locator('.poly-card, .ui-search-result')
     let count=await cards.count()
     if(count>220)throw new Error('A listagem excede o limite de captura. Use uma página com até 200 anúncios distintos.')
@@ -106,7 +116,7 @@ export async function captureCompleteAvantproPage<T extends object>(page:Page, e
       }
       await page.waitForTimeout(poll)
     }
-    throw new Error('Captura AvantPro incompleta: '+(last?.pendingFields??0)+' campos carregando, '+Math.max(0,(last?.cards??0)-(last?.cardsWithData??0)-(last?.unavailableCards.length??0))+' anúncios sem dados e '+(last?.categoryFields??0)+' métricas de categoria. Aguarde a extensão e tente novamente; nenhuma análise parcial foi gerada.')
+    throw new Error('Captura AvantPro incompleta: '+(last?.pendingFields??0)+' campos carregando, '+Math.max(0,(last?.cards??0)-(last?.cardsWithData??0)-(last?.unavailableCards.length??0))+' anúncios sem dados e '+(last?.categoryFields??0)+' métricas de categoria. '+(last?.missingCards.length ? 'Posições sem métricas reconhecidas: '+last.missingCards.join(', ')+'. ' : '')+'Nenhuma análise parcial foi gerada.')
   } finally {
     if(page.url()===initialUrl)await page.evaluate(position=>window.scrollTo(position.x,position.y),scroll).catch(()=>{})
   }
