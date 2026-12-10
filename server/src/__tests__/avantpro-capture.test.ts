@@ -90,6 +90,30 @@ describe('captura AvantPro obrigatória antes da geração',()=>{
   expect(result.listings.find(listing=>listing.itemId==='MLB1002')?.avantproFields).toContainEqual({label:'Faturamento do produto',value:'R$ 2.000,00',status:'ready'})
   await page.close()
  })
+ it('revisita a posição 37 quando a rolagem inicial pula o anúncio', async () => {
+  const [category, listing] = fixture(false).split(/(?=<div class="ui-search-layout__item">)/)
+  const filler = '<div class="ui-search-layout__item"></div>'
+  const missing = '<div id="lazy-listing" class="ui-search-layout__item"><a class="poly-component__title" href="/MLB-1037-produto">Produto 37</a></div>'
+  await open('<style>.ui-search-layout__item { height: 1500px }</style>' + category.repeat(26) + filler + listing.repeat(36) + missing)
+  await page.evaluate(() => {
+    const listing = document.querySelector('#lazy-listing')!
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      listing.insertAdjacentHTML('beforeend', '<div class="avantpro-product-info-revenue-value">R$ 2.000,00</div>')
+      observer.disconnect()
+    })
+    observer.observe(listing)
+  })
+
+  const result = await captureCompleteAvantproPage(page, async () => ({ ok: true }), {
+    timeout: 3500,
+    stableFor: 60,
+    pollInterval: 20,
+  })
+
+  expect(result.avantproCapture).toMatchObject({ status: 'complete', rawCards: 37, cardsWithData: 37, categoryFields: 26 })
+  await page.close()
+ })
  it('rejeita páginas de conta antes de ler qualquer DOM',async()=>{
   const fake={url:()=> 'https://www.mercadolivre.com.br/vendas'} as Page
   const extract=vi.fn(async()=>({}))
