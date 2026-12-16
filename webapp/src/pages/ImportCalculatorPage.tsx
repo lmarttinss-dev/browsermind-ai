@@ -9,6 +9,7 @@ import {
   type DomesticPurchaseInput,
   calcSales,
   calcDistributionTarget,
+  calcMinimumSalePrice,
   calcInvestment,
   COURIER_RATE,
   type CalculatorState,
@@ -220,6 +221,9 @@ const ImportCalculatorPage = () => {
   const distributionTarget = targetDistributionMargin === undefined
     ? null
     : calcDistributionTarget(sales, targetDistributionMargin, isKit ? kitQuantity : 1)
+  const minimumSalePrice = targetDistributionMargin === undefined
+    ? null
+    : calcMinimumSalePrice(sales, effectiveUnitCost, targetDistributionMargin)
   const unitCostReduction = distributionTarget
     ? purchaseCalc.unitCost - distributionTarget.maxCostPerUnit
     : 0
@@ -791,7 +795,22 @@ const ImportCalculatorPage = () => {
                   {targetDistributionMargin !== undefined && (
                     targetDistributionMargin < 0 || targetDistributionMargin > 100 ? (
                       <p className="text-red-400">Informe uma margem entre 0% e 100%.</p>
-                    ) : sales.salePrice <= 0 ? (
+                    ) : (
+                      minimumSalePrice === null ? (
+                        <p className="text-amber-300">
+                          A meta é inviável com os custos e percentuais de venda atuais.
+                        </p>
+                      ) : (
+                        <p>
+                          Preço mínimo de venda {isKit ? "por kit" : "por unidade"}{" "}
+                          <strong className="text-emerald-400">R$ {formatBRL(minimumSalePrice)}</strong>
+                          <span className="block text-xs text-gray-400">Com o custo atual do produto e as despesas de venda informadas.</span>
+                        </p>
+                      )
+                    )
+                  )}
+                  {targetDistributionMargin !== undefined && targetDistributionMargin >= 0 && targetDistributionMargin <= 100 && (
+                    sales.salePrice <= 0 ? (
                       <p>Informe um preço de venda maior que zero para calcular o custo máximo.</p>
                     ) : distributionTarget && (
                       distributionTarget.maxCostPerSale < 0 ? (

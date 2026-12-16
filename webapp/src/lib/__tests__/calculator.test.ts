@@ -5,6 +5,7 @@ import {
   calcDomesticPurchase,
   calcSales,
   calcDistributionTarget,
+  calcMinimumSalePrice,
   calcInvestment,
   COURIER_RATE,
   type ProductInput,
@@ -167,6 +168,20 @@ describe("calcSales (Etapa 2)", () => {
     expect(target).toEqual({ maxCostPerSale: 76, maxCostPerUnit: 10.85 })
     expect(calcSales(sales, 10.85 * 7).contributionMargin).toBeGreaterThanOrEqual(25)
     expect(calcSales(sales, 10.86 * 7).contributionMargin).toBeLessThan(25)
+  })
+
+  it("calcula o preço mínimo arredondado para cima com o custo do kit", () => {
+    const productCost = 3 * 13.37
+    const price = calcMinimumSalePrice({ ...sales, salePrice: 0 }, productCost, 27)
+    expect(price).toBe(93.30)
+    expect(calcSales({ ...sales, salePrice: 93.30 }, productCost).contributionMargin).toBeGreaterThanOrEqual(27)
+    expect(calcSales({ ...sales, salePrice: 93.29 }, productCost).contributionMargin).toBeLessThan(27)
+  })
+
+  it("detecta quando a meta e as taxas consomem todo o preço", () => {
+    expect(calcMinimumSalePrice(sales, 50, 85)).toBeNull()
+    expect(calcMinimumSalePrice({ ...sales, shippingFee: 0, packagingCost: 0 }, 0, 85)).toBe(0.01)
+    expect(calcMinimumSalePrice(sales, 50, 101)).toBeNull()
   })
 
   it("distingue uma meta inviável de um cenário sem preço", () => {
