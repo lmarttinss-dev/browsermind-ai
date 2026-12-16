@@ -52,6 +52,7 @@ export type CalculatorState = {
   sales: SalesInput
   isKit: boolean
   kitQuantity: number
+  targetDistributionMargin?: number
   source: {
     supplierIndex: number
     quoteIndex: number | null
@@ -184,6 +185,42 @@ export function calcSales(
     profitPerUnit,
     contributionMargin,
     roi,
+  }
+}
+
+/** Menor preço em centavos que cobre as despesas e atinge a margem desejada. */
+export function calcMinimumSalePrice(sales: SalesInput, productCost: number, targetMargin: number): number | null {
+  if (!Number.isFinite(targetMargin) || targetMargin < 0 || targetMargin > 100) {
+    return null
+  }
+
+  const availablePercent = 100 - sales.salesTax - sales.adFee - targetMargin
+  const fixedCosts = calcSales({ ...sales, salePrice: 0 }, productCost).totalExpenses
+  if (availablePercent < 0 || (availablePercent === 0 && fixedCosts > 0)) {
+    return null
+  }
+
+  if (fixedCosts === 0) return 0.01
+
+  const priceInCents = fixedCosts * 10000 / availablePercent
+  return Number.isFinite(priceInCents)
+    ? Math.max(1, Math.ceil(priceInCents - 1e-6)) / 100
+    : null
+}
+
+/** Custo de aquisição máximo, já com frete de compra e tributos de importação. */
+export function calcDistributionTarget(sales: SalesInput, targetMargin: number, unitsPerSale: number) {
+  if (sales.salePrice <= 0 || !Number.isFinite(targetMargin) || targetMargin < 0 || targetMargin > 100) {
+    return null
+  }
+
+  const profitWithoutProduct = calcSales(sales, 0).profitPerUnit
+  const targetProfit = sales.salePrice * (targetMargin / 100)
+  const availableForProduct = profitWithoutProduct - targetProfit
+
+  return {
+    maxCostPerSale: trunc2(availableForProduct),
+    maxCostPerUnit: trunc2(availableForProduct / unitsPerSale),
   }
 }
 

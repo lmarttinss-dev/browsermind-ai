@@ -76,6 +76,7 @@ export async function captureCompleteAvantproPage<T extends object>(page:Page, e
   try {
     const preferred=page.locator('.ui-search-layout__item, .ui-search-segment__result')
     const cards=await preferred.count()?preferred:page.locator('.poly-card, .ui-search-result')
+    const listingCards = cards.filter({ has: page.locator('.poly-component__title, .ui-search-item__title, a[href*="/MLB"], a[href*="/p/MLB"], a[href*="/up/MLB"]') })
     let count=await cards.count()
     if(count>220)throw new Error('A listagem excede o limite de captura. Use uma página com até 200 anúncios distintos.')
     for(let i=0;i<count;i+=4){
@@ -100,10 +101,21 @@ export async function captureCompleteAvantproPage<T extends object>(page:Page, e
     await loadAvailableCards()
     let nextLoad=Date.now()+5000
     let signature='', stableSince=Date.now()
+    let lastRevisitedPosition = 0
+    let nextRevisit = Date.now()
     while(Date.now()<deadline){
       if(page.url()!==initialUrl)throw new Error('A página mudou durante a captura. O relatório anterior foi preservado.')
       if(Date.now()>=nextLoad){await loadAvailableCards();nextLoad=Date.now()+5000}
       last=await page.evaluate(readAvantproCaptureState)
+      if (last.missingCards.length && Date.now() >= nextRevisit) {
+        const position = last.missingCards.find(position => position > lastRevisitedPosition) ?? last.missingCards[0]
+        const card = listingCards.nth(position - 1)
+        if (await card.count()) {
+          await card.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }), undefined, { timeout: Math.max(1, deadline - Date.now()) })
+        }
+        lastRevisitedPosition = position
+        nextRevisit = Date.now() + Math.max(500, poll)
+      }
       const ready=last.cards>0&&last.categoryFields>0&&last.pendingFields===0&&last.cardsWithData+last.unavailableCards.length===last.cards
       if(!ready||signature!==last.signature){signature=last.signature;stableSince=Date.now()}
       if(ready&&Date.now()-stableSince>=stableFor){
