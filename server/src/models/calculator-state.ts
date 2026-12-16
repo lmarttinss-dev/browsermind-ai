@@ -25,6 +25,7 @@ export const calculatorStateSchema = new Schema({
   }, { _id: false }), required: true },
   isKit: { type: Boolean, required: true },
   kitQuantity: number(1),
+  targetDistributionMargin: { ...number(0, 100), required: false },
   source: { type: new Schema({
     supplierIndex: number(),
     quoteIndex: { type: Number, default: null, min: 0 },

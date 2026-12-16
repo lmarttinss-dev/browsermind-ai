@@ -52,6 +52,7 @@ export type CalculatorState = {
   sales: SalesInput
   isKit: boolean
   kitQuantity: number
+  targetDistributionMargin?: number
   source: {
     supplierIndex: number
     quoteIndex: number | null
@@ -184,6 +185,22 @@ export function calcSales(
     profitPerUnit,
     contributionMargin,
     roi,
+  }
+}
+
+/** Custo de aquisição máximo, já com frete de compra e tributos de importação. */
+export function calcDistributionTarget(sales: SalesInput, targetMargin: number, unitsPerSale: number) {
+  if (sales.salePrice <= 0 || !Number.isFinite(targetMargin) || targetMargin < 0 || targetMargin > 100) {
+    return null
+  }
+
+  const profitWithoutProduct = calcSales(sales, 0).profitPerUnit
+  const targetProfit = sales.salePrice * (targetMargin / 100)
+  const availableForProduct = profitWithoutProduct - targetProfit
+
+  return {
+    maxCostPerSale: trunc2(availableForProduct),
+    maxCostPerUnit: trunc2(availableForProduct / unitsPerSale),
   }
 }
 

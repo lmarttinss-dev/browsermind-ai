@@ -8,6 +8,7 @@ import {
   type Currency,
   type DomesticPurchaseInput,
   calcSales,
+  calcDistributionTarget,
   calcInvestment,
   COURIER_RATE,
   type CalculatorState,
@@ -74,6 +75,7 @@ const ImportCalculatorPage = () => {
   // Kit simulation (Etapa 2)
   const [isKit, setIsKit] = useState(false)
   const [kitQuantity, setKitQuantity] = useState(2)
+  const [targetDistributionMargin, setTargetDistributionMargin] = useState<number | undefined>()
 
   // Limpa strings como "US$ 1.32" → 1.32
   const parsePrice = (v: string | undefined): number => {
@@ -100,6 +102,7 @@ const ImportCalculatorPage = () => {
     setProductMode("single")
     setIsKit(false)
     setKitQuantity(2)
+    setTargetDistributionMargin(undefined)
     setDollarRate(5.17)
     setRateLabel("PADRÃO")
 
@@ -119,6 +122,7 @@ const ImportCalculatorPage = () => {
             setProductMode(saved.productMode)
             setIsKit(saved.isKit)
             setKitQuantity(saved.kitQuantity)
+            setTargetDistributionMargin(saved.targetDistributionMargin ?? undefined)
             setRateLabel("SALVO")
             if (saved.source) {
               setSelectedSupplierInfo({ ...saved.source, supplier: null })
@@ -172,6 +176,7 @@ const ImportCalculatorPage = () => {
 
   const calculatorState: CalculatorState = {
     version: 1, currency, domesticPurchase, dollarRate, productMode, product, sales: { ...sales, isKit }, isKit, kitQuantity,
+    targetDistributionMargin,
     source: selectedSupplierInfo ? {
       supplierIndex: selectedSupplierInfo.supplierIndex,
       quoteIndex: selectedSupplierInfo.quoteIndex,
@@ -211,6 +216,13 @@ const ImportCalculatorPage = () => {
     () => calcSales(sales, effectiveUnitCost),
     [sales, effectiveUnitCost],
   )
+
+  const distributionTarget = targetDistributionMargin === undefined
+    ? null
+    : calcDistributionTarget(sales, targetDistributionMargin, isKit ? kitQuantity : 1)
+  const unitCostReduction = distributionTarget
+    ? purchaseCalc.unitCost - distributionTarget.maxCostPerUnit
+    : 0
 
   // Etapa 3 - Montinho ao Montão
   const investmentCalc = useMemo(
@@ -750,6 +762,65 @@ const ImportCalculatorPage = () => {
                       />
                     </div>
                   </div>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
+                <label htmlFor="distribution-margin-target" className="block text-sm font-semibold text-gray-100">
+                  Margem de distribuição desejada (%)
+                </label>
+                <p id="distribution-margin-help" className="mt-1 text-xs text-gray-400">
+                  Percentual do preço de venda que deve sobrar após o custo do produto, impostos da venda, tarifa, frete e embalagem.
+                </p>
+                <input
+                  id="distribution-margin-target"
+                  aria-describedby="distribution-margin-help"
+                  aria-invalid={targetDistributionMargin !== undefined && (targetDistributionMargin < 0 || targetDistributionMargin > 100)}
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="any"
+                  placeholder="Ex. 25"
+                  value={targetDistributionMargin ?? ""}
+                  onChange={(event) => setTargetDistributionMargin(
+                    event.target.value === "" ? undefined : event.target.valueAsNumber,
+                  )}
+                  className="mt-3 w-32 rounded-lg border border-gray-600 bg-gray-700 px-3 py-2.5 text-sm text-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+                <div aria-live="polite" className="mt-3 space-y-2 text-sm text-gray-300">
+                  {targetDistributionMargin !== undefined && (
+                    targetDistributionMargin < 0 || targetDistributionMargin > 100 ? (
+                      <p className="text-red-400">Informe uma margem entre 0% e 100%.</p>
+                    ) : sales.salePrice <= 0 ? (
+                      <p>Informe um preço de venda maior que zero para calcular o custo máximo.</p>
+                    ) : distributionTarget && (
+                      distributionTarget.maxCostPerSale < 0 ? (
+                        <p className="text-amber-300">
+                          O preço e as despesas de venda atuais impedem atingir essa margem, mesmo com custo zero do produto.
+                        </p>
+                      ) : (
+                        <>
+                          <p>
+                            Custo máximo {isKit ? "por kit" : "por unidade"}{" "}
+                            <strong className="text-emerald-400">R$ {formatBRL(distributionTarget.maxCostPerSale)}</strong>
+                            {isKit && (
+                              <span> · R$ {formatBRL(distributionTarget.maxCostPerUnit)} por peça</span>
+                            )}
+                          </p>
+                          <p className="text-xs text-gray-400">
+                            Use esse teto para comparar com o custo final da Etapa 1, com frete de compra e tributos de importação quando aplicáveis.
+                          </p>
+                          {unitCostReduction > 0 ? (
+                            <p className="text-amber-300">
+                              Reduza o custo atual em R$ {formatBRL(unitCostReduction)} por {isKit ? "peça" : "unidade"} para atingir a meta.
+                            </p>
+                          ) : (
+                            <p className="text-emerald-400">O custo atual permite atingir a meta.</p>
+                          )}
+                        </>
+                      )
+                    )
+                  )}
                 </div>
               </div>
 

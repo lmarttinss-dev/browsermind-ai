@@ -4,6 +4,7 @@ import {
   calcImport,
   calcDomesticPurchase,
   calcSales,
+  calcDistributionTarget,
   calcInvestment,
   COURIER_RATE,
   type ProductInput,
@@ -159,6 +160,19 @@ describe("calcSales (Etapa 2)", () => {
     expect(r.profitPerUnit).toBeCloseTo(150 - 947.02, 2) // = -797.02
     expect(r.contributionMargin).toBeCloseTo((-797.02 / 150) * 100, 2)
     expect(r.roi).toBeCloseTo((-797.02 / 910.52) * 100, 2)
+  })
+
+  it("calcula o teto do kit e trunca o teto por peça para preservar a meta", () => {
+    const target = calcDistributionTarget(sales, 25, 7)
+    expect(target).toEqual({ maxCostPerSale: 76, maxCostPerUnit: 10.85 })
+    expect(calcSales(sales, 10.85 * 7).contributionMargin).toBeGreaterThanOrEqual(25)
+    expect(calcSales(sales, 10.86 * 7).contributionMargin).toBeLessThan(25)
+  })
+
+  it("distingue uma meta inviável de um cenário sem preço", () => {
+    expect(calcDistributionTarget(sales, 100, 1)?.maxCostPerSale).toBeLessThan(0)
+    expect(calcDistributionTarget({ ...sales, salePrice: 0 }, 25, 1)).toBeNull()
+    expect(calcDistributionTarget(sales, 101, 1)).toBeNull()
   })
 
   it("deve retornar contributionMargin 0 quando salePrice é 0", () => {
