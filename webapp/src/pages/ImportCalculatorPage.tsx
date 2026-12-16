@@ -767,7 +767,7 @@ const ImportCalculatorPage = () => {
 
               <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5">
                 <label htmlFor="distribution-margin-target" className="block text-sm font-semibold text-gray-100">
-                  Margem de distribuição desejada (%)
+                  Margem de contribuição desejada (%)
                 </label>
                 <p id="distribution-margin-help" className="mt-1 text-xs text-gray-400">
                   Percentual do preço de venda que deve sobrar após o custo do produto, impostos da venda, tarifa, frete e embalagem.
